@@ -34,8 +34,7 @@ format:
         \setbeamerfont{date}{series=\bfseries}
         \definecolor{colourtext}{HTML}{8B3E2F}
         \AtBeginEnvironment{CSLReferences}{\footnotesize}
-        \usepackage[varqu]{zi4}
-#        \setbeameroption{show notes}
+        %    \setbeameroption{show notes}
       theme: default          # or Madrid, Boadilla, metropolis, etc.
       pdf-engine: lualatex
       monofontoptions: "Scale=0.85"
