@@ -1,0 +1,1107 @@
+---
+title: "Nothing to see here"
+subtitle: "Modelling continuous data with exact zeros"
+author: "Peter K. Dunn"
+institute: "University of the Sunshine Coast"
+date: 03 December 2026
+date-format: "DD MMMM YYYY"
+format:
+  beamer:
+#      classoption: handout
+# show notes: A notes page AFTER each slide; show notes only: Notes page only; nothing means notes hidden
+# NOTE: The talk now has speaker notes (::: notes). With `show notes`, the PDF
+#       interleaves a notes page after each slide that has notes. Remove the
+#       \setbeameroption line for a clean slides-only PDF.
+      header-includes: |
+        \setbeamertemplate{footline}[frame number]
+        \usepackage{tikz}
+        \usepackage{fancyvrb}
+        \addtobeamertemplate{title page}{%
+          \begin{tikzpicture}[remember picture, overlay]
+            \node[inner sep=0pt] at (current page.center)
+              {\includegraphics[width=\paperwidth,height=\paperheight]{Photos/resized/TitlePhoto.jpg}};
+            \fill[black, opacity=0.75] (current page.south west) rectangle (current page.north east);
+          \end{tikzpicture}}{}
+        \setbeamercolor{title}{fg=white}
+        \setbeamerfont{title}{series=\bfseries, size=\huge}
+        \setbeamercolor{subtitle}{fg=white}
+        \setbeamerfont{subtitle}{series=\bfseries}
+        \setbeamercolor{author}{fg=white}
+        \setbeamerfont{author}{series=\bfseries}
+        \setbeamercolor{institute}{fg=white}
+        \setbeamerfont{institute}{series=\bfseries}
+        \setbeamercolor{date}{fg=white}
+        \setbeamerfont{date}{series=\bfseries}
+        \definecolor{colourtext}{HTML}{8B3E2F}
+        \AtBeginEnvironment{CSLReferences}{\footnotesize}
+        \usepackage[varqu]{zi4}
+#        \setbeameroption{show notes}
+      theme: default          # or Madrid, Boadilla, metropolis, etc.
+      pdf-engine: lualatex
+      monofontoptions: "Scale=0.85"
+      colortheme: default     # e.g. beaver, dolphin, seahorse
+      aspectratio: 169        # 16:9 slides; omit for 4:3
+      incremental: false
+      toc: false
+      navigation: empty       # hides the navigation symbols
+      keep-tex: true          # keeps the .tex file for tweaking
+      include-in-header: question-box.tex
+      slide-level: 2
+execute:
+  echo: false
+  warning: false
+  message: false
+bibliography: References.bib
+filters:
+  - question.lua
+editor:
+  markdown:
+    wrap: 72
+---
+
+
+
+
+
+
+## **Part 1: data with exact zeros**
+
+
+
+<!--
+Statisticians spend years learning to model things that happen. 
+Today I'm talking about things that don't happen, which, judging by my last few grant applications, makes me something of an expert.
+-->
+
+
+
+```{r}
+#| label: setup
+#| include: false
+
+source("./R/setup.R")
+#source("./R/NormalDistributions.R")
+
+redo_figures <- TRUE
+if (redo_figures){
+#  source("./R/BasketBall.R")
+#  source("./R/LimeTrees.R")
+  source("./R/ExampleDistributions.R")
+  source("./R/CharlevilleRain.R")
+  source("./R/QuilpieRain.R")
+  source("./R/RootStock.R")
+  source("./R/Fisheries.R")
+  source("./R/qrcode.R")
+  source("./R/makeImages.R")
+}
+
+
+library(kableExtra)
+
+### The 'three modelling approaches' table: used at the START and the END of the talk.
+### At the end, the Poisson--gamma model is placed in its cell.
+models_table <- function(show_PG = FALSE) {
+  theory_cell <- if (show_PG) {
+    "Theory-driven statistical model: e.g., Poisson--gamma GLM"
+  } else {
+    "Theory-driven statistical model"
+  }
+  Models <- c("Fully theoretical model",
+              " ",
+              theory_cell,
+              "Data-driven statistical model")
+  Models <- array(data = Models,
+                  dim = c(2, 2))
+  rownames(Models) <- c("Model structure: Theoretical",
+                        "Model structure: Empirical")
+  colnames(Models) <- c("Parameter values: Theoretical",
+                        "Parameter values: Empirical")
+
+  w   <- if (knitr::is_latex_output()) "35mm" else "30%"
+  fmt <- if (knitr::is_latex_output()) "latex" else "html"
+
+  kt <- kable(Models,
+              format = fmt,
+              booktabs = TRUE,
+              linesep = "\\addlinespace[18pt]",
+              align = "c") %>%
+    row_spec(0, bold = TRUE) %>%
+    column_spec(1, bold = TRUE) %>%
+    column_spec(1:3, width = w)
+  if (show_PG) kt <- kt %>% column_spec(3, bold = TRUE, color = "blue")
+  kt
+}
+```
+
+
+
+
+![](Photos/resized/pexels-robimsel-38514736.jpg){width="70%" fig-align="center"}
+
+\tiny 
+Photo by [Robin Heidrich](https://www.pexels.com/@robimsel/) on [Pexels](https://www.pexels.com/photo/aerial-view-of-green-and-brown-agricultural-fields-38514736/);
+title slide photo by [Chamika Jayasri](https://unsplash.com/@chamikajay?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText) on [Unsplash](https://unsplash.com/photos/a-dirt-field-with-rocks-and-a-tree-sUvOgg-y074?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText)
+
+
+
+## Data types: continuous data
+
+:::: {.columns}
+::: {.column width="65%"}
+- **Continuous on the real line** (e.g., altitude): 
+  - $Y \in \mathbb{R}$.
+  - Normal distribution (standard regression).
+:::
+::: {.column width="35%"}
+![](./Images/ExampleNormal.png){height="1.6cm"}
+:::
+::::
+
+
+:::: {.columns}
+::: {.column width="65%"}
+- **Positive continuous** (e.g., crop yields): 
+  - $Y\in \mathbb{R}_{+}$.
+  - Gamma distribution (a GLM).
+:::
+::: {.column width="35%"}
+![](./Images/ExampleGamma.png){height="1.6cm"}
+:::
+::::
+
+
+:::: {.columns}
+::: {.column width="65%"}
+- **Proportions** (e.g., moisture content): 
+  - $Y\in (0, 1)$.
+  - Beta distribution.
+:::
+::: {.column width="35%"}
+![](./Images/ExampleBeta.png){height="1.6cm"}
+:::
+::::
+
+
+:::: {.columns}
+::: {.column width="65%"}
+- **Directions** (e.g., animal movements): 
+  - $Y\in [0, 2\pi)$.
+  - von Mises distribution.
+:::
+::: {.column width="35%"}
+![](./Images/ExampleVonMises.png){height="1.6cm"}
+:::
+::::
+
+
+## Data types: discrete data
+
+:::: {.columns}
+::: {.column width="65%"}
+- **Counts** (e.g., insects on a leaf): 
+  - $Y \in \{0, 1, 2, \dots\}$.
+  - Poisson distribution (a GLM).
+:::
+::: {.column width="35%"}
+![](./Images/ExamplePoisson.png){height="1.6cm"}
+:::
+::::
+
+
+:::: {.columns}
+::: {.column width="65%"}
+- **Binomial counts** (e.g., seed germination): 
+  - $Y\in \{0, 1, 2, \dots, m\}$.
+  - Binomial distribution (a GLM).
+:::
+::: {.column width="35%"}
+![](./Images/ExampleBinomial.png){height="1.6cm"}
+:::
+::::
+
+:::: {.columns}
+::: {.column width="65%"}
+- **Zero-inflated counts** (e.g., pests per trap): 
+  - $Y\in \{0, 1, 2, \dots\}$.
+  - Zero-inflated Poisson distribution.
+:::
+::: {.column width="35%"}
+![](./Images/ExampleZeroInflated.png){height="1.6cm"}
+:::
+::::
+
+
+
+## Data types: mixed data
+
+:::: {.columns}
+::: {.column width="65%"}
+::: nonincremental
+- **Continuous data with exact zeros** (e.g., rainfall): 
+  - $Y\in \{0\}\cup \mathbb{R}_+$.
+  - A *continuous* part **and** a *discrete* mass (at zero).
+  - Which probability model...?
+:::
+:::
+::: {.column width="35%"}
+![](./Images/ExampleTweedie.png){height="1.6cm"}
+:::
+::::
+
+
+## Examples of continuous data with exact zeros
+
+- Monthly **rainfall**: where some months record *exactly zero*.
+
+. . .
+
+- **Fisheries trawl biomass**: where some hauls catch *no target fish biomass* at all.
+
+. . .
+
+- **Soil cores** under a tree: where some cores contain *no fine roots*.
+
+. . .
+
+- **Weed biomass** in herbicide trials: where some plots have *no target weed biomass*. 
+
+. . .
+
+- **Zeros are data, not a problem**.
+
+
+\onslide 
+
+```{=latex}
+\begin{center}
+\uncover<1->{\includegraphics[width=0.1\textwidth]{Icons/iconmonstr-weather-15-240.png}}
+\uncover<2->{\includegraphics[width=0.1\textwidth]{Icons/iconmonstr-fish-1-240.png}}
+\uncover<3->{\includegraphics[width=0.1\textwidth]{Icons/iconmonstr-tree-1-240.png}}
+\uncover<4->{\includegraphics[width=0.1\textwidth]{Icons/iconmonstr-flower-3-240.png}}
+\end{center}
+```
+
+
+
+
+
+## Why do the zeros occur?
+
+Continuous data with exact zeros appear for different reasons:
+
+:::: {.columns}
+::: {.column width="50%"}
+
+![](./Icons/iconmonstr-flask-6-240.png){fig-align="center" width="10%"}
+
+**Censoring**
+
+::: nonincremental
+- A detection or measurement limitation.
+- The true value is not zero; we just can't see the true value.
+:::
+
+:::::{.example}
+**Example**: Pesticide residues below the instrument's detection limit.
+:::::
+
+\pause
+
+:::
+
+::: {.column width="50%"}
+![](./Icons/iconmonstr-construction-7-240.png){fig-align="center"  width="10%"}
+
+**Structure**
+
+::: nonincremental
+- The process produces exact zeros.
+- The zero is a *real* zero.  
+\null  
+:::
+
+:::::{.example}
+**Example**: Monthly rainfall: no rain fell, so the amount is exactly 0; otherwise a positive continuous amount.
+:::::
+
+:::
+::::
+
+
+
+
+
+## The usual 'fix'?
+
+. . . 
+
+- Common practice: fit a regression model for $\log(y + c)$, for some small constant $c$.
+
+. . .
+
+::: question
+What is **your choice** for a value of $c$?
+:::
+
+. . .
+
+::: nonincremental
+- *All* the zeros are moved, *en masse*, to the same value: $\log c$.
+- The **choice of $c$ is arbitrary**, and changes the answer: using Example\ 2 (later):
+:::
+
+
+```{r}
+#| label: log-plus-c
+#| eval: true
+qRain <- read.csv("Data/quilpie.csv") # Appears to be monthly data from JULYs
+
+cs  <- c(0.01, 0.1, 1, 10)
+res <- t(sapply(cs, function(cc) {
+  m  <- lm(log(Rain + cc) ~ SOI, 
+           data = qRain)
+  co <- summary(m)$coefficients
+  c(`$c$ ` = cc,
+    `SOI slope` = co["SOI", "Estimate"],
+    `$P$-value` = co["SOI", "Pr(>|t|)"])
+}))
+pv  <- res[, 3]
+tab <- data.frame(sprintf("%.2f", res[, 1]),
+                  sprintf("%.4f", res[, 2]),
+                  ifelse(pv < 0.00001, 
+                         "< 0.00001", 
+                         sprintf("%.5f", pv)))
+names(tab) <- colnames(res)
+knitr::kable(tab, 
+             align     = c("r", "c", "c"),
+             row.names = FALSE)
+```
+
+. . . 
+
+::: nonincremental
+- The model: $\mu = \operatorname{E}[\log (Y + c)] = \beta_0 + \beta_1 x$
+- Interpretation is on the scale of $\mu = \operatorname{E}[\log (Y + c)]$ not $\mu = \operatorname{E}[Y]$...
+:::
+
+
+
+
+## Better alternatives
+
+::: nonincremental
+1. **Adapt continuous models** (like Tobit models):
+   - **Censoring**: normal models [e.g., @durban2001weather].
+   - **Augment**: add zeros to a gamma distribution [e.g., @wilksMaximumLikelihoodEstimation1990].
+   - Both require non-standard theory and tools (sometimes new).
+:::
+
+. . .
+
+::: nonincremental
+2. **Two-part models** [e.g., @chandlerAnalysisRainfallVariability2002; @sternModelFittingAnalysis1984]: 
+   - One model (e.g., binomial GLM) for **if** the event occurs.
+   - One model (e.g., gamma GLM) for **how much** is recorded, *conditional* on occurrence.
+   - Cumbersome: double the work, models, diagnostics, etc.
+:::
+
+. . . 
+
+
+3. **A single probability model** [e.g., @dunnPrecipitationOccurrenceAmount2004].
+
+
+## Option 3: one model, built from how rain falls
+
+- The **number of rain events** in a month, $N$, is random: $N\sim\text{Poisson}(\lambda)$.
+  - $N$ could be zero!
+
+\pause
+
+- The **amount** in each event, $R_i$, is random and positive: $R_i \sim \text{Gamma}$.
+
+\pause
+
+- The **monthly total** $Y$ is a *Poisson sum of gamma* amounts:
+$$
+  Y
+  =
+  \begin{cases}
+    0                           & \text{if $N = 0$};\\
+    R_1 + R_2 + \cdots + R_N    & \text{if $N > 0$}.
+  \end{cases}
+$$
+
+\pause
+
+- The exact zeros are **built in**: $\Pr(Y = 0) = \Pr(N = 0) = \exp(-\lambda)$.
+
+\pause
+
+
+- $Y$ has a **Poisson--gamma distribution**.
+
+
+\onslide
+
+![](./Icons/iconmonstr-weather-15-240.png){.nostretch .bottom-icon width="8%" fig-align="center"}
+
+
+
+## **Part 2: Poisson--gamma model**
+
+![](Photos/resized/paul-einerhand-qLIglFCcAeo-unsplash.jpg){width="70%" fig-align="center"}
+
+
+
+\tiny
+Photo by [Paul Einerhand](https://unsplash.com/@pauleinerhand?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText) on [Unsplash](https://unsplash.com/photos/man-in-yellow-jacket-and-yellow-pants-standing-on-boat-dock-during-daytime-qLIglFCcAeo?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText)
+
+## Poisson--gamma distributions
+
+A **Poisson sum of gamma** amounts has a **Poisson--gamma distribution**. 
+These distributions:
+
+. . . 
+
+- are a special case of the **Tweedie family** of distributions.
+
+. . . 
+
+- have no closed form.
+
+. . . 
+
+- are used in GLMs, with all the existing theory and tools [@dunnGeneralizedLinearModels2018].
+
+. . .
+
+- have mean $\mu$, and a simple power-type variance:
+$$
+  \operatorname{var}[Y] = \phi\mu^\xi
+  \qquad\text{with $1 < \xi < 2$.}
+$$
+   - $\phi > 0$ is the **dispersion parameter**. 
+   - $\xi$ is the **index parameter** that defines **which** distribution in the family.
+
+
+\onslide
+
+![](./Icons/tweedie_icon.png){.nostretch .bottom-icon width="8%" fig-align="center"}
+
+
+
+## The Tweedie (power-variance) family
+
+All distributions with $\operatorname{var}[Y] = \phi\mu^\xi$ are **Tweedie distributions**.
+
+::: {.left-table}
+| **Value of $\xi$** | **Distribution type**                                                     |
+|:------------------:|---------------------------------------------------------------------------|
+| $\xi < 0$          | No known applications ($Y\in\mathbb{R}$; $\mu \in \mathbb{R}_+$)          |
+| $\xi = 0$          | Normal: $\operatorname{var}[Y] = \phi$                                    |
+| $0 < \xi < 1$      | **_No distributions exist_**                                              |
+| $\xi = 1$          | Poisson (if $\phi = 1$): $\operatorname{var}[Y] = \mu$                    |
+| $1 < \xi < 2$      | **Poisson--gamma**: continuous on $y > 0$, *plus* exact zeros             |
+| $\xi = 2$          | Gamma$: \operatorname{var}[Y] = \phi\mu^2$                                |
+| $\xi > 2$         |$y > 0$ right skewed (e.g., $\xi = 3$: Inverse Gaussian)                    |
+
+: {tbl-colwidths="[22,78]"}
+:::
+
+
+
+
+## This has been used for over 60 years!
+
+:::: {.columns}
+::: {.column width="55%"}
+**Taylor's power law** [@taylor1961aggregation]:
+
+$$
+  \text{variance} = a \times \text{mean}^{\,b}.
+$$
+
+- Insect (and pathogen, weed, ...) densities: variance grows as a **power** of the mean.
+
+\pause
+:::
+::: {.column width="45%"}
+**The Tweedie variance function**:
+$$
+  \operatorname{var}[Y] = \phi\,\mu^{\xi}.
+$$
+
+:::
+::::
+
+
+
+::: notes
+- Ask: "Who has fitted Taylor's power law?" Entomologists and plant pathologists in the room will put their hands up.
+- Taylor (1961) found b typically between 1 and 3 for many species: Poisson-gamma territory is 1 < xi < 2.
+- Kendal (2004): Tweedie models are the scale-invariant exponential dispersion models, which is why the power law appears so widely.
+- Plant pathologists have long used power laws to describe heterogeneous disease (see the Phytopathology "Twenty-five years of the binary power law" review).
+- Taylor's law is usually applied to counts; for biomass, damage or yield loss with exact zeros, the Poisson-gamma model is the natural continuous partner.
+:::
+
+
+
+## Poisson--gamma densities: examples
+
+::: {.content-visible unless-format="beamer"}
+![](./Images/Tweedie_animation.gif){fig-align="center"}
+:::
+
+::: {.content-visible when-format="beamer"}
+```{=latex}
+\begin{center}
+\transduration<1-23>{0.75}%
+\includegraphics<1| handout:0>[height=0.75\textheight]{Images/TweedieDist1.png}%
+\includegraphics<2| handout:0>[height=0.75\textheight]{Images/TweedieDist2.png}%
+\includegraphics<3| handout:0>[height=0.75\textheight]{Images/TweedieDist3.png}%
+\includegraphics<4| handout:0>[height=0.75\textheight]{Images/TweedieDist4.png}%
+\includegraphics<5| handout:0>[height=0.75\textheight]{Images/TweedieDist5.png}%
+\includegraphics<6| handout:0>[height=0.75\textheight]{Images/TweedieDist6.png}%
+\includegraphics<7| handout:0>[height=0.75\textheight]{Images/TweedieDist7.png}%
+\includegraphics<8| handout:0>[height=0.75\textheight]{Images/TweedieDist8.png}%
+\includegraphics<9| handout:0>[height=0.75\textheight]{Images/TweedieDist9.png}%
+\includegraphics<10| handout:0>[height=0.75\textheight]{Images/TweedieDist10.png}%
+\includegraphics<11| handout:0>[height=0.75\textheight]{Images/TweedieDist11.png}%
+\includegraphics<12| handout:0>[height=0.75\textheight]{Images/TweedieDist12.png}%
+\includegraphics<13| handout:0>[height=0.75\textheight]{Images/TweedieDist13.png}%
+\includegraphics<14| handout:0>[height=0.75\textheight]{Images/TweedieDist14.png}%
+\includegraphics<15| handout:0>[height=0.75\textheight]{Images/TweedieDist15.png}%
+\includegraphics<16| handout:0>[height=0.75\textheight]{Images/TweedieDist16.png}%
+\includegraphics<17| handout:0>[height=0.75\textheight]{Images/TweedieDist17.png}%
+\includegraphics<18| handout:0>[height=0.75\textheight]{Images/TweedieDist18.png}%
+\includegraphics<19| handout:0>[height=0.75\textheight]{Images/TweedieDist19.png}%
+\includegraphics<20| handout:0>[height=0.75\textheight]{Images/TweedieDist20.png}%
+\includegraphics<21| handout:0>[height=0.75\textheight]{Images/TweedieDist21.png}%
+\includegraphics<22| handout:0>[height=0.75\textheight]{Images/TweedieDist22.png}%
+\includegraphics<23| handout:1>[height=0.75\textheight]{Images/TweedieDist23.png}
+\end{center}
+```
+:::
+
+
+
+
+## The Poisson--gamma GLMs {.fragile}
+
+$$
+\begin{cases}
+  Y \sim \text{Tw}_\xi(\mu, \phi)    & \text{(randomness)}\\
+  \log(\mu) = \mathbf{X}\vec{\beta}      & \text{(systematic)}
+\end{cases}
+$$
+
+
+- Given $\xi$, the model is fitted using the **standard GLM algorithm**; in R:
+
+```{=latex}  
+\begin{Verbatim}[commandchars=\\\{\}]
+library(statmod)     # Supplies the  tweedie()  family
+
+model <- glm(y ~ x,
+             family = \textcolor{colourtext}{\textbf{tweedie(var.power = xi}},   # i.e., xi
+                              \textcolor{colourtext}{\textbf{link.power = 0)}})  # i.e., log link
+\end{Verbatim}
+```
+
+
+## Finding a value for $\xi$
+
+1. **Simplistic approach**: Many authors/software just use $\xi = 1.5$.
+
+. . .
+
+2. **Crude estimate**: since $\operatorname{var}[Y] = \phi\mu^\xi$, take logs:
+   $$\log(\operatorname{var}[Y]) = \log \phi + \xi \log\mu.$$
+   - Group the data $y$; 
+   - plot $\log(\text{group variances})$ against $\log(\text{group means})$;  
+   - then the slope estimates $\xi$.
+
+. . .
+
+3. **Maximum likelihood**: the profile likelihood.
+    - Need to evaluate the density (which has no closed form), but numerical methods available  [@dunnSeriesEvaluationTweedie2005; @dunnEvaluationTweedieExponential2008; @dunnEvaluationTweedieExponentialCDF2026].
+    - In R package `tweedie` [@dunn2026tweediePackage]: `tweedie::tweedie_profile()`.
+
+
+
+
+## **Part 3: Building up, step by step**
+
+![](Photos/resized/guillaume-boulanger-AyydxxFo73E-unsplash.jpg){width="70%" fig-align="center"}
+
+
+
+\tiny
+Photo by [Guillaume Boulanger](https://unsplash.com/@guillaumee?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText) on [Unsplash](https://unsplash.com/photos/lightning-bolt-over-dark-storm-field-AyydxxFo73E?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText)
+
+
+## Four examples, increasing complexity
+
+| **Example** | **Context**                | **What's new**                       |
+|:-----------:|----------------------------|--------------------------------------|
+| 1           | Charleville rainfall       | Fit a distribution; *interpret* it   |
+| 2           | Quilpie rainfall           | Add a covariate (SOI): a GLM         |
+| 3           | Apple-tree roots           | Add random effects: a GLMM           |
+| 4           | Tiger flathead catches     | Offsets, polynomials, interactions   |
+
+
+. . . 
+
+Four steps of fitting a Tweedie GLM:
+
+1. **Find a value of $\xi$**: `tweedie_profile()`  in R package `tweedie`.
+
+. . .
+
+Then proceed as for fitting any GLM:
+
+2. **Fit the model** (e.g., GLM) as usual: `tweedie()` family in R package `statmod`.
+3. **Perform diagnostics**, evaluations:  `qresid()`  in R package `statmod`.
+4. **Interpret** the model.
+
+
+
+
+## **Example 1**: Charleville rainfall
+
+Monthly rainfall at Charleville (Queensland), 1882--1994:
+
+- Fit a Poisson--gamma distribution to **each month separately** (no covariates yet).
+
+. . .
+
+- Nine months have at least one completely dry year (so $1 < \xi < 2$).
+- January, November and December have **no** dry years (likely $\xi \ge 2$).
+
+\onslide
+
+![](./Icons/iconmonstr-weather-15-240.png){fig-align="center" width="8%"}
+
+
+
+## **Example 1**: a crude estimate of $\xi$: group by decade
+
+
+$\log( \text{var} ) = 0.422 + 1.97\times\log(\text{mean})$: so $\xi\approx 1.97$.
+
+
+![](./Images/CharlevilleAprDecadal.png){width="65%" fig-align="center"}
+
+
+
+## **Example 1**: the MLE of $\xi$ {.fragile}
+
+
+The MLE: $\hat{\xi}\approx 1.62$ (95% CI: $1.52$ to $1.70$).
+
+![](./Images/CharlevilleAprMLE.png){width="63%" fig-align="center"}
+```{=latex}  
+\begin{Verbatim}[commandchars=\\\{\}, fontsize=\scriptsize]
+\textcolor{colourtext}{tweedie_profile}(chApril~ 1, xi.vec = seq(1.4, 1.8, length = 9), do.plot = TRUE)
+\end{Verbatim}
+```
+
+
+
+
+## **Example 1**: interpreting the model {.fragile}
+
+- $\lambda = \dfrac{\mu^{2-\xi}}{\phi(2-\xi)}$: mean number of **rain events** per month.
+- $\phi(2-\xi)\mu^{\xi-1}$: mean rainfall **per event**.
+- $\exp(-\lambda)$: the probability of a **completely dry month**.
+
+
+. . . 
+
+![](./Images/CharlevilleDecomposition.png){width="100%" fig-align="center"}
+
+```{=latex}  
+\begin{Verbatim}[commandchars=\\\{\}, fontsize=\scriptsize]
+glm.APR <- glm(chApril ~ 1, family = \textcolor{colourtext}{tweedie(var.power = 1.62, link.power = 0)} )
+\end{Verbatim}
+```
+
+
+::: notes
+- This is the payoff of a theory-driven model: the parameters *mean* something.
+- Read off: wetter months are wetter mainly because it rains *more often* / *more per event* (say which, once the final figure is in).
+- "Chance of a dry month": exactly what a grazier wants to know.
+- Jan, Nov, Dec: no dry years in the record, so not shown. (Full table in the backup slides.)
+:::
+
+
+
+## **Example 1**: deviance residuals {.fragile}
+
+Deviance residuals: exact zeros cause problems, as they all map to the same value causing distracting patterns.
+
+
+![](./Images/CharlevilleDevResids.png){width="55%" fig-align="center"}
+
+
+```{=latex}  
+\begin{Verbatim}[commandchars=\\\{\}, fontsize=\scriptsize]
+qqnorm(resid(glm.APR))
+qqline(resid(glm.APR))
+\end{Verbatim}
+```
+
+
+
+
+## **Example 1**: quantile residuals [@dunnRandomizedQuantileResiduals1996] {.fragile}
+
+**Quantile** residuals: exact normal distribution *if model correct* (apart from sampling variation).
+
+![](./Images/CharlevilleQResids.png){width="55%" fig-align="center"}
+
+
+```{=latex}  
+\begin{Verbatim}[commandchars=\\\{\}, fontsize=\scriptsize]
+qqnorm(qr <- \textcolor{colourtext}{qresid}(glm.APR))
+qqline(qr)
+\end{Verbatim}
+```
+
+
+
+## **Example 2**: Quilpie rainfall and the SOI
+
+. . .
+
+- Quilpie (Queensland) rainfall, with **Southern Oscillation Index** (SOI).
+- July monthly rainfall from 1921 to 1988 ($n = 68$).
+
+
+![](./Images/Quilpie_dataplot.png){width="80%" fig-align="center"}
+
+
+
+## **Example 2**: adding a covariate
+
+GLMs make **two separate decisions**:
+
+| **Model**              | **Randomness**                    | **Structure**                       | 
+|------------------------|-----------------------------------|-------------------------------------|
+| Regression             | $Y \sim \text{Normal}(\mu, \phi)$ | $\mu = \mathbf{X}\vec{\beta}$       |
+| GLM                    | $Y \sim \text{EDM}(\mu, \phi)$    | $g(\mu) = \mathbf{X}\vec{\beta}$    |
+
+
+. . .
+
+
+$$
+\begin{cases}
+  Y_i \sim \text{Tw}_{\xi}(\mu_i, \phi)              & \text{(randomness)}\\
+  \log \mu_i = \beta_0 + \beta_1 \times \text{SOI}_i & \text{(structure)}
+\end{cases}
+$$
+
+. . .
+
+- Rearranging: $\operatorname{E}[Y] = \exp(\beta_0)\cdot (\exp \beta_1)^\text{SOI} = a\cdot b^\text{SOI}$.
+
+
+
+
+
+
+## **Example 2**: finding $\xi$
+
+Using `tweedie::tweedie_profile()`
+
+![](./Images/Quilpie_profileLLH.png){width="65%" fig-align="center"}
+
+
+
+
+## **Example 2**: the fitted model
+
+:::: {.columns}
+::: {.column width="55%"}
+$$
+\begin{cases}
+  Y_i \sim \text{Tw}_{\xi = 1.44}(\mu_i, \phi)\\
+  \log \mu_i = 2.60 + 0.074\times\text{SOI}_i
+\end{cases}
+$$
+
+\pause
+
+- $\exp(0.074)^{10} \approx 2.1$: a **10-point rise in SOI roughly doubles** expected rainfall.
+:::
+::: {.column width="45%"}
+\onslide
+
+![](./Images/Quilpie_dataplot2.png){width="100%"}
+:::
+::::
+
+
+## **Example 2**: checking the model
+
+:::: {.columns}
+::: {.column width="48%"}
+**Quantile residuals**
+
+- Using `statmod::qresid()`.
+
+:::
+::: {.column width="52%"}
+\onslide 
+
+
+![](./Images/Quilpie_qresiduals.png){fig-align="center" width="100%"}
+
+:::
+::::
+
+
+
+
+## **Example 3**: apple-tree roots (a GLMM)
+
+. . .
+
+Fine root density under apple trees [@silvaAnalysisDistributionRoot1999]:
+
+- **Response**: root length density (cm/cm$^3$) in soil cores.
+  - $511$ cores; $193$ ($38$%) contain **no fine roots**.
+
+. . .
+
+- Three **rootstocks** (reference level: *M26*).
+- Two **plant spacings** (reference level: $4\times 2$).
+- Two soil **zones**: *inner* (reference level) and *outer*.
+- Several cores per tree: a **random effect** for *Plant*.
+
+\onslide
+
+![](./Icons/iconmonstr-tree-1-240.png){fig-align="center" width="8%"}
+
+```{r}
+#| include: false
+library(cplm)
+data(FineRoot)
+
+### GLMM
+f1 <- cpglmm(RLD ~ Stock + Spacing + (1|Plant),
+             data = FineRoot)
+# Add Zone as a fixed effect (only two levels: not suitable as a random effect)
+f2 <- update(f1, . ~ . + Zone)
+# anova(f1,f2)
+
+vc_table <- function(fit, digits = 4) {
+  vc  <- VarCorr(fit)
+  grp <- names(vc)
+  v   <- sapply(vc, function(m) m[1, 1])
+  sc  <- attr(vc, "sc")
+  data.frame(Groups     = grp,
+             Variance   = round(v, digits),
+             `Std.Dev.` = round(sqrt(v), digits),
+             check.names = FALSE, row.names = NULL)
+}
+```
+
+
+
+## **Example 3**: the results (with $\hat{\xi} = 1.42$)
+
+\small 
+
+```{r}
+est <- fixef(f2)
+se  <- sqrt(diag(vcov(f2)))
+fixed_tab <- data.frame(Estimate     = est,
+                        `Std. error` = se,
+                        `t value`    = est / se,
+                        `Multiplier exp(Est.)` = exp(est),
+                        check.names = FALSE)
+knitr::kable(fixed_tab[-1, ],
+             digits = c(3, 3, 2, 2))
+```
+
+\normalsize
+
+- Outer zone: about $43$% of the root density of inner zone ($\exp(-0.84)\approx 0.43$).
+- *Mark*: about half the root density of *M26* ($\exp(-0.67) \approx 0.51$).
+
+. . .
+
+- Between-tree variation is small (Plant SD $\approx 0.08$ on the log scale).
+- Dispersion: $\hat\phi \approx `r round(f2@phi, 3)`$.
+
+\small
+
+```{r}
+knitr::kable(vc_table(f2))
+```
+
+
+
+
+
+
+## **Example 4**: tiger flathead catches (more involved)
+
+. . .
+
+- Trawl surveys off SE Australia [@BaxWilliams2000].
+- Each haul: location, depth, area swept, **number** and **biomass** of tiger flathead.
+
+. . .
+
+- Total biomass in a haul [@FosterBravington2013]:
+  - **Number** of flathead caught: Poisson distribution (could be zero).
+  - **Weight** of each fish: Gamma distribution.
+  - **Total biomass**: Poisson--gamma model, again.
+  
+\onslide
+
+![](./Images/FisheriesMap.png){width="65%" fig-align="center"}
+
+
+
+
+
+## **Example 4**: building the model
+
+- **Offset**: $\log(\text{Area swept})$:
+  - Expect more fish when a larger area is trawled.
+  
+. . .
+
+- **Covariates** [following @FosterBravington2013]:
+  - a quadratic in **depth**;
+  - a cubic in **distance** along the coast;
+  - and their interaction.
+  - No extra spatial terms: highly confounded with depth.
+  
+\onslide
+
+![](./Images/FisheriesDataPredictions.png){width="80%" fig-align="center"}
+
+
+
+
+ 
+## **Example 4**: is the number of fish really Poisson?
+
+- A Poisson GLM for the **number** of fish: residual deviance $6470$ on $157$ df.
+- **Massive overdispersion**: the counts are *not* Poisson (fish appear in 'clumps': schools).
+- So is the Poisson--gamma model wrong?
+
+. . .
+
+- The Poisson--gamma model for *biomass* can still fit well: the gamma part absorbs much of the extra variation.
+
+
+## **Example 4**: the fitted model ($\hat{\xi} = 1.58$)
+
+![](./Images/FisheriesPrediction.png){width="95%" fig-align="center"}
+
+
+
+## **Part 4: practical guidance**
+
+![](Photos/resized/skylar-zilka-VW4x7oFSFJU-unsplash.jpg){width="70%" fig-align="center"}
+
+\tiny
+Photo by [Skylar Zilka](https://unsplash.com/@skylarjaybird?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText) on [Unsplash](https://unsplash.com/photos/orange-fruit-on-green-grass-during-daytime-VW4x7oFSFJU?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText)
+
+
+
+## Which model when?
+
+| **Situation**                                                       | **Model**                                  |
+|---------------------------------------------------------------------|--------------------------------------------|
+| Zeros from **censoring** (below a detection limit)                  | Censored (Tobit-type) model                |
+| | |
+| Structural zeros; **same** drivers for *whether* and *how much*     | Poisson--gamma (Tweedie) GLM: one model    |
+| | |
+| Structural zeros; **different** drivers for *whether* and *how much*| Two-part (hurdle) model; double GLM        |
+| | |
+| Any of these                                                        | **Not** $\log(y + c)$                      |
+
+
+. . .
+
+- One limitation: with constant $\phi$ and $\xi$, a covariate that increases $\mu$ increases **both** the chance of a non-zero **and** the amount.
+  - Use a *double GLM* (model $\phi$ *and* $\mu$) [@SmythDoubleGLM1999; @SmythdglmPackage].
+
+
+
+
+
+
+## Extensions
+
+Since Poisson--gamma models fit the GLM framework, the usual extensions can be used:
+
+:::: {.columns}
+::: {.column width="50%"}
+* Mixed models (GLMMs)
+* Additive models (GAMs)  
+* GAMMs                   
+* GAMLSS-type             
+* Double GLMs             
+* Spatial models   
+:::
+::: {.column width="50%"}
+* Temporal models         
+* GEE-type models         
+* HGLMs                   
+* Bayesian models         
+* Bootstrapping           
+:::
+::::
+
+
+## **Summary**: take-home messages
+
+::: nonincremental
+1. **Zeros are data**: don't transform them away with $\log(y + c)$.
+2. **Think about how the data are produced**: for continuous data with exact zeros, that often leads to a **Poisson--gamma** model.
+3. **It's just a GLM**: fit, test, extend and check (with quantile residuals) using tools you already know.
+:::
+
+:::: {.columns}
+::: {.column width="33%"}
+\centering
+
+*`tweedie` package on CRAN*  
+*(over 1 million downloads):*
+
+![](./Images/QR-Tweedie-CRAN.png){width="70%" fig-align="center"}
+:::
+::: {.column width="33%"}
+\centering
+
+*`statmod` package on CRAN*  
+*(over 10 million downloads):*
+
+![](./Images/QR-Statmod-CRAN.png){width="70%" fig-align="center"}
+:::
+::: {.column width="33%"}
+\centering
+
+*This talk on GitHub:*  
+\null
+
+![](./Images/QR-Tweedie-Talk.png){width="70%" fig-align="center"}
+:::
+::::
+
+
+
+## References {.scrollable .smaller .allowframebreaks}
+
+::: {#refs}
+:::
+

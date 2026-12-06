@@ -1,0 +1,10 @@
+\usepackage[most]{tcolorbox}
+\definecolor{qcol}{RGB}{214,110,0}
+\newtcolorbox{question}{%
+  enhanced, colback=qcol!8, colframe=qcol,
+  boxrule=0pt, leftrule=3pt, rightrule=3pt,
+  sharp corners, boxsep=0pt,
+  left=6pt, right=26pt, top=4pt, bottom=4pt,
+  before skip=6pt, after skip=6pt,
+  overlay={\node[anchor=east, text=qcol, font=\bfseries\LARGE]
+           at ([xshift=-7pt]frame.east) {?};}}
