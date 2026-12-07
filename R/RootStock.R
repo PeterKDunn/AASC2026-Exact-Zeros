@@ -12,7 +12,7 @@ f1 <- cpglmm(RLD ~ Stock + Spacing +  (1|Plant),
 
 
 # Add Zone random effect
-f2 <- update(f1, . ~ . + (1|Zone))
+f2 <- update(f1, . ~ . + Zone)
 # test the additional random effect
 # anova(f1,f2)
 
